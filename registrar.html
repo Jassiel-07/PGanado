@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Registrar Animal</title>
+<style>
+body{font-family:sans-serif;background:#0b1220;color:#e7eefc;margin:0;padding:0;}
+.container{max-width:600px;margin:auto;padding:20px;}
+.card{background:#111a2d;padding:16px;border-radius:12px;margin-bottom:20px;}
+input,button,label,select{padding:8px;border-radius:8px;border:none;margin:4px;width:48%;}
+select{width:50%;}
+button{cursor:pointer;background:#4f8cff;color:white;width:100%;font-size:16px;}
+button:hover{background:#3a6fd1;}
+h2{text-align:center;margin-bottom:20px;}
+.vac-row{display:flex;gap:8px;align-items:center;margin-bottom:6px;}
+#mensajeReg{margin-top:10px;font-weight:bold;text-align:center;}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <h2>Registrar Animal</h2>
+    <input id="regID" placeholder="ID (ej. G-0001)">
+    <input id="regNombre" placeholder="Nombre"><br>
+
+    <select id="regSexo">
+      <option value="">Sexo</option>
+      <option value="Macho">Macho</option>
+      <option value="Hembra">Hembra</option>
+    </select>
+    <input id="regEdad" placeholder="Edad (años)">
+    <input id="regPeso" placeholder="Peso (kg)">
+    <input id="regRaza" placeholder="Raza">
+    <input id="regLote" placeholder="Lote"><br>
+
+    <h3>Vacunas / Desparasitante</h3>
+    <div class="vac-row">
+      <label><input type="checkbox" id="vacB19"> B19</label>
+      <input id="vacB19Meses" type="number" placeholder="Meses">
+    </div>
+    <div class="vac-row">
+      <label><input type="checkbox" id="vacBrucelosis"> Brucelosis</label>
+      <input id="vacBrucelosisMeses" type="number" placeholder="Meses">
+    </div>
+    <div class="vac-row">
+      <label><input type="checkbox" id="vacFiebreAftosa"> Fiebre Aftosa</label>
+      <input id="vacFiebreAftosaMeses" type="number" placeholder="Meses">
+    </div>
+    <div class="vac-row">
+      <label><input type="checkbox" id="desparasitante"> Desparasitante</label>
+      <input id="desparasitanteMeses" type="number" placeholder="Meses">
+    </div>
+
+    <div id="mensajeReg"></div>
+
+    <button id="guardarReg">Guardar</button>
+    <button id="limpiarReg">Limpiar Formulario</button>
+    <button id="borrarTodos">🗑️ Limpiar todos los registros</button>
+  </div>
+
+  <div style="text-align:center;">
+    <button onclick="location.href='index.html'">⬅ Volver al Menú</button>
+  </div>
+</div>
+
+<script>
+const DB_KEY = 'ganado_db';
+const VAC = ['B19','Brucelosis','FiebreAftosa','Desparasitante'];
+
+function getDB(){ return JSON.parse(localStorage.getItem(DB_KEY)||'[]'); }
+function saveDB(arr){ localStorage.setItem(DB_KEY,JSON.stringify(arr)); }
+
+function upsert(animal){
+  let arr = getDB();
+  const idx = arr.findIndex(a=>a.id===animal.id);
+  if(idx>=0) arr[idx]=animal; else arr.push(animal);
+  saveDB(arr);
+}
+
+function mostrarMensaje(text,color='#4f8cff'){
+  const msg = document.getElementById('mensajeReg');
+  msg.textContent = text;
+  msg.style.color = color;
+}
+
+// Limpiar formulario
+function limpiarFormulario(){
+  document.getElementById('regID').value='';
+  document.getElementById('regNombre').value='';
+  document.getElementById('regSexo').value='';
+  document.getElementById('regEdad').value='';
+  document.getElementById('regPeso').value='';
+  document.getElementById('regRaza').value='';
+  document.getElementById('regLote').value='';
+  VAC.forEach(v=>{
+    const cb = document.getElementById('vac'+v);
+    const inpt = document.getElementById('vac'+v+'Meses');
+    if(cb) cb.checked=false;
+    if(inpt) inpt.value='';
+  });
+}
+document.getElementById('limpiarReg').addEventListener('click', limpiarFormulario);
+
+// Guardar animal
+document.getElementById('guardarReg').addEventListener('click',()=>{
+  const id = document.getElementById('regID').value.trim();
+  const nombre = document.getElementById('regNombre').value.trim();
+  const sexo = document.getElementById('regSexo').value;
+  const edad = document.getElementById('regEdad').value.trim();
+  const peso = document.getElementById('regPeso').value.trim();
+  const raza = document.getElementById('regRaza').value.trim();
+  const lote = document.getElementById('regLote').value.trim();
+
+  if(!id){ mostrarMensaje('⚠️ ID obligatorio','red'); return; }
+
+  const db = getDB();
+  if(db.some(a=>a.id===id)){
+    mostrarMensaje('⚠️ Ya existe un animal con este ID','red'); return;
+  }
+
+  const animal = {id,nombre,sexo,edad,peso,raza,lote,vacunas:{}};
+
+  VAC.forEach(v=>{
+    const checkbox = document.getElementById('vac'+v);
+    const mesesInputEl = document.getElementById('vac'+v+'Meses');
+    const checked = checkbox ? checkbox.checked : false;
+    const mesesInput = mesesInputEl && !isNaN(parseInt(mesesInputEl.value)) ? parseInt(mesesInputEl.value) : null;
+    animal.vacunas[v] = {
+      done: checked,
+      intervalMonths: mesesInput>0?mesesInput:null,
+      next: (checked && mesesInput>0) ? Date.now() + mesesInput*30*24*60*60*1000 : null
+    };
+  });
+
+  upsert(animal);
+  mostrarMensaje('✅ Animal registrado correctamente','#4f8cff');
+  limpiarFormulario();
+});
+
+// Borrar todos los registros
+document.getElementById('borrarTodos').addEventListener('click',()=>{
+  localStorage.removeItem(DB_KEY);
+  mostrarMensaje('🗑️ Todos los registros borrados','red');
+});
+</script>
+</body>
+</html>

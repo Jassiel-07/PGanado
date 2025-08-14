@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Generador de QR Ganado</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+<style>
+body{font-family:sans-serif;background:#0b1220;color:#e7eefc;margin:0;padding:0;}
+.container{max-width:600px;margin:auto;padding:20px;}
+.card{background:#111a2d;padding:16px;border-radius:12px;margin-bottom:20px;}
+input,button{padding:8px;border-radius:8px;border:none;margin:4px;width:100%;}
+button{cursor:pointer;background:#4f8cff;color:white;font-size:16px;}
+button:hover{background:#3a6fd1;}
+.animal-item{padding:8px;border:1px solid #23325a;border-radius:8px;margin:6px 0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;}
+.qr-box{width:80px;height:80px;background:#0a1430;display:grid;place-items:center;border-radius:12px;margin-top:6px;}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <h2>Generador de QR</h2>
+    <input id="buscarAnimal" placeholder="Buscar por ID, nombre o lote">
+    <div id="listaAnimales" style="margin-top:16px;"></div>
+  </div>
+  <div style="text-align:center;">
+    <button onclick="location.href='index.html'">⬅ Volver al Menú</button>
+  </div>
+</div>
+
+<script>
+const DB_KEY='ganado_db';
+
+function getDB(){return JSON.parse(localStorage.getItem(DB_KEY)||'[]');}
+
+function renderLista(term){
+  const db=getDB();
+  const filtrados=db.filter(a=>`${a.id} ${a.nombre} ${a.lote}`.toLowerCase().includes(term.toLowerCase()));
+  const cont=document.getElementById('listaAnimales');
+  cont.innerHTML='';
+  if(filtrados.length===0){ cont.innerHTML='<p>No se encontraron animales.</p>'; return; }
+  
+  filtrados.forEach(a=>{
+    const div=document.createElement('div');
+    div.className='animal-item';
+    div.innerHTML=`
+      <div>
+        <strong>${a.nombre || a.id}</strong><br>
+        ID: ${a.id}<br>
+        Lote: ${a.lote}
+      </div>
+      <div>
+        <button onclick="generarQR('${a.id}', this)">Generar QR</button>
+        <div id="qr-${a.id}" class="qr-box"></div>
+      </div>
+    `;
+    cont.appendChild(div);
+  });
+}
+
+function generarQR(id, btn){
+  const cont=document.getElementById('qr-'+id);
+  cont.innerHTML=''; // limpiar
+  const canvas = document.createElement('canvas'); // crear canvas dinámico
+  cont.appendChild(canvas);
+  QRCode.toCanvas(canvas, id, {width:80}, function (error) {
+    if (error) console.error(error);
+  });
+}
+
+document.getElementById('buscarAnimal').addEventListener('input',e=>{
+  renderLista(e.target.value);
+});
+
+// renderizar todos al inicio
+renderLista('');
+</script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventario de Ganado con Historial</title>
+<style>
+body{font-family:sans-serif;background:#0b1220;color:#e7eefc;margin:0;padding:0;}
+.container{max-width:1000px;margin:auto;padding:20px;}
+.card{background:#111a2d;padding:16px;border-radius:12px;margin-bottom:20px;}
+input{padding:8px;border-radius:8px;border:none;width:100%;margin-bottom:10px;}
+table{width:100%;border-collapse:collapse;}
+th,td{border-bottom:1px solid #1b2542;padding:8px;text-align:center;vertical-align:middle;}
+th{color:#9fb3d9;}
+.pill{display:inline-block;padding:4px 6px;border-radius:999px;margin:2px;font-size:12px;cursor:pointer;}
+.pill.ok{background:#0d3112;color:#38b000;border:1px solid #38b000;}
+.pill.warn{background:#31120d;color:#ff3b3b;border:1px solid #ff3b3b;}
+button{cursor:pointer;background:#4f8cff;color:white;font-size:14px;padding:6px 10px;border-radius:6px;border:none;margin:2px;}
+button:hover{background:#3a6fd1;}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <h2>Inventario de Ganado</h2>
+    <input id="filtro" placeholder="Filtrar por ID, Nombre o Lote">
+
+    <div style="overflow:auto;max-height:70vh;margin-top:10px;">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Nombre</th>
+            <th>Sexo</th>
+            <th>Edad</th>
+            <th>Peso</th>
+            <th>Raza</th>
+            <th>Lote</th>
+            <th>Vacunas</th>
+          </tr>
+        </thead>
+        <tbody id="tablaBody">
+        </tbody>
+      </table>
+    </div>
+
+    <button onclick="localStorage.removeItem('ganado_db'); renderTabla(); alert('🗑️ Todos los registros borrados')">🗑️ Limpiar todos</button>
+  </div>
+</div>
+
+<script>
+const DB_KEY='ganado_db';
+const VAC=['B19','Brucelosis','FiebreAftosa','Desparasitante'];
+
+function getDB(){return JSON.parse(localStorage.getItem(DB_KEY)||'[]');}
+
+// calcula días restantes exactos
+function calcularDiasRestantes(next){
+  if(!next) return null;
+  const diff=Math.ceil((next-Date.now())/(1000*60*60*24));
+  return diff>=0?diff:0;
+}
+
+// renderiza la tabla
+function renderTabla(){
+  const term=document.getElementById('filtro').value.toLowerCase();
+  const db=getDB().filter(a=>`${a.id} ${a.nombre||''} ${a.lote||''}`.toLowerCase().includes(term));
+  const tbody=document.getElementById('tablaBody');
+  tbody.innerHTML='';
+  if(db.length===0){tbody.innerHTML='<tr><td colspan="8">No hay registros</td></tr>'; return;}
+
+  db.forEach(a=>{
+    const tr=document.createElement('tr');
+
+    const vacs = VAC.map(v=>{
+      const data = a.vacunas?.[v] || {done:false,intervalMonths:6,lastApplied:null,next:null};
+      const dias = calcularDiasRestantes(data.next);
+      const vencida = data.next && Date.now() > data.next;
+      const clase = vencida ? 'warn' : 'ok';
+      const texto = `${data.done?'✅':'❌'}${dias!==null?` (${dias} días)` : ''}`;
+      return `<span class="pill ${clase}" onclick="marcarVacuna('${a.id}','${v}')">${v}: ${texto}</span>`;
+    }).join('<br>');
+
+    const botonHistorial = `<button onclick="verHistorial('${a.id}')">📜 Historial</button>`;
+
+    tr.innerHTML=`
+      <td>${a.id}</td>
+      <td>${a.nombre||''}</td>
+      <td>${a.sexo||''}</td>
+      <td>${a.edad||''}</td>
+      <td>${a.peso||''}</td>
+      <td>${a.raza||''}</td>
+      <td>${a.lote||''}</td>
+      <td>${vacs}<br>${botonHistorial}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// marca vacuna y pide fecha de última aplicación
+function marcarVacuna(id,vac){
+  const db=getDB();
+  const idx=db.findIndex(a=>a.id===id);
+  if(idx<0) return;
+
+  const animal=db[idx];
+  if(!animal.vacunas) animal.vacunas={};
+  const data=animal.vacunas[vac] || {done:false,intervalMonths:6,lastApplied:null,next:null};
+
+  const fechaInput = prompt("Ingresa la fecha de última aplicación (AAAA-MM-DD):", new Date().toISOString().split('T')[0]);
+  if(!fechaInput) return;
+
+  const fecha = new Date(fechaInput).getTime();
+  if(isNaN(fecha)){ alert("Fecha inválida"); return; }
+
+  const interval = data.intervalMonths || 6; // meses
+  data.done=true;
+  data.lastApplied=fecha;
+  data.next = fecha + interval*30*24*60*60*1000;
+  data.intervalMonths = interval;
+
+  animal.vacunas[vac]=data;
+
+  // Guardar historial
+  if(!animal.historial) animal.historial=[];
+  animal.historial.push({
+    vacuna: vac,
+    fecha: fecha,
+    intervalMonths: interval
+  });
+
+  db[idx]=animal;
+  localStorage.setItem(DB_KEY, JSON.stringify(db));
+  renderTabla();
+}
+
+// mostrar historial
+function verHistorial(id){
+  const db = getDB();
+  const animal = db.find(a=>a.id===id);
+  if(!animal || !animal.historial || animal.historial.length===0){
+    alert('No hay historial para este animal.');
+    return;
+  }
+
+  const lista = animal.historial
+    .map(h=>`${h.vacuna}: ${new Date(h.fecha).toLocaleDateString()} (Intervalo ${h.intervalMonths} meses)`)
+    .join('\n');
+  alert(`Historial de ${animal.nombre || animal.id}:\n\n${lista}`);
+}
+
+document.getElementById('filtro').addEventListener('input',renderTabla);
+
+renderTabla();
+</script>
+</body>
+</html>

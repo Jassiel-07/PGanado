@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Buscar Animal</title>
+<style>
+body{font-family:sans-serif;background:#0b1220;color:#e7eefc;margin:0;padding:0;}
+.container{max-width:600px;margin:auto;padding:20px;}
+.card{background:#111a2d;padding:16px;border-radius:12px;margin-bottom:20px;}
+input,button{padding:8px;border-radius:8px;border:none;margin:4px;width:100%;}
+button{cursor:pointer;background:#4f8cff;color:white;font-size:16px;}
+button:hover{background:#3a6fd1;}
+h2{text-align:center;margin-bottom:20px;}
+.pill{display:inline-block;padding:4px 6px;border-radius:999px;margin:2px;font-size:12px;cursor:pointer;}
+.pill.ok{background:#0d3112;color:#38b000;border:1px solid #38b000;}
+.pill.warn{background:#31120d;color:#ff3b3b;border:1px solid #ff3b3b;}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <h2>Buscar Animal</h2>
+    <input id="buscarID" placeholder="Ingrese ID (ej. G-0001)">
+    <button id="btnBuscar">🔎 Buscar</button>
+    <div id="resultado" style="margin-top:16px;"></div>
+  </div>
+  <div style="text-align:center;">
+    <button onclick="location.href='index.html'">⬅ Volver al Menú</button>
+  </div>
+</div>
+
+<script>
+const DB_KEY='ganado_db';
+const VAC=['B19','Brucelosis','FiebreAftosa','Desparasitante'];
+
+function getDB(){return JSON.parse(localStorage.getItem(DB_KEY)||'[]');}
+function calcularDiasRestantes(next){if(!next) return null; const diff=Math.ceil((next-Date.now())/(1000*60*60*24)); return diff>=0?diff:0;}
+
+function renderAnimal(a){
+  let html=`
+    <h3>${a.nombre || a.id}</h3>
+    <p><strong>ID:</strong> ${a.id}</p>
+    <p><strong>Sexo:</strong> ${a.sexo}</p>
+    <p><strong>Edad:</strong> ${a.edad}</p>
+    <p><strong>Peso:</strong> ${a.peso}</p>
+    <p><strong>Raza:</strong> ${a.raza}</p>
+    <p><strong>Lote:</strong> ${a.lote}</p>
+    <h4>Vacunas</h4>
+    <div>`;
+  VAC.forEach(v=>{
+    const data=a.vacunas?.[v] || {done:false,intervalMonths:6,lastApplied:null,next:null};
+    const dias=calcularDiasRestantes(data.next);
+    const vencida=data.next && Date.now()>data.next;
+    const clase=vencida?'warn':'ok';
+    const texto=`${data.done?'✅':'❌'}${dias!==null?` (${dias} días)` : ''}`;
+    html+=`<span class="pill ${clase}" onclick="marcarVacuna('${a.id}','${v}')">${v}: ${texto}</span>`;
+  });
+  html+='</div>';
+  html+=`<button onclick="verHistorial('${a.id}')">📜 Ver Historial</button>`;
+  return html;
+}
+
+document.getElementById('btnBuscar').addEventListener('click',()=>{
+  const id=document.getElementById('buscarID').value.trim();
+  if(!id){ alert('Ingresa un ID'); return; }
+  const db=getDB();
+  const animal=db.find(a=>a.id===id);
+  const resultado=document.getElementById('resultado');
+  if(!animal){ resultado.innerHTML='<p>No se encontró el animal.</p>'; return;}
+  resultado.innerHTML=renderAnimal(animal);
+});
+
+// marcar vacuna y pedir fecha
+function marcarVacuna(id,vac){
+  const db=getDB();
+  const idx=db.findIndex(a=>a.id===id);
+  if(idx<0) return;
+
+  const animal=db[idx];
+  if(!animal.vacunas) animal.vacunas={};
+  const data=animal.vacunas[vac] || {done:false,intervalMonths:6,lastApplied:null,next:null};
+
+  const fechaInput = prompt("Ingresa la fecha de última aplicación (AAAA-MM-DD):", new Date().toISOString().split('T')[0]);
+  if(!fechaInput) return;
+
+  const fecha = new Date(fechaInput).getTime();
+  if(isNaN(fecha)){ alert("Fecha inválida"); return; }
+
+  const interval = data.intervalMonths || 6;
+  data.done=true;
+  data.lastApplied=fecha;
+  data.next=fecha + interval*30*24*60*60*1000;
+  data.intervalMonths=interval;
+  animal.vacunas[vac]=data;
+
+  if(!animal.historial) animal.historial=[];
+  animal.historial.push({vacuna:vac,fecha:fecha,intervalMonths:interval});
+
+  db[idx]=animal;
+  localStorage.setItem(DB_KEY, JSON.stringify(db));
+  document.getElementById('resultado').innerHTML=renderAnimal(animal);
+}
+
+// historial
+function verHistorial(id){
+  const db=getDB();
+  const animal=db.find(a=>a.id===id);
+  if(!animal || !animal.historial || animal.historial.length===0){
+    alert('No hay historial para este animal.');
+    return;
+  }
+  const lista = animal.historial.map(h=>`${h.vacuna}: ${new Date(h.fecha).toLocaleDateString()} (Intervalo ${h.intervalMonths} meses)`).join('\n');
+  alert(`Historial de ${animal.nombre || animal.id}:\n\n${lista}`);
+}
+</script>
+</body>
+</html>
